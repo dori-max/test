@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VARCO API 사용량 대시보드</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="page-wrapper header-inner">
+      <h1 class="logo">VARCO API Dashboard</h1>
+      <nav class="nav-tabs">
+        <button class="nav-btn active" data-tab="upload">업로드</button>
+        <button class="nav-btn" data-tab="dashboard">대시보드</button>
+        <button class="nav-btn" data-tab="threshold">임계값 설정</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page-wrapper">
+
+    <!-- ===================== 화면 1: 업로드 ===================== -->
+    <section id="tab-upload" class="tab-section active">
+      <h2 class="section-title">데이터 업로드</h2>
+
+      <!-- CSV 드래그앤드롭 -->
+      <div id="drop-zone" class="drop-zone">
+        <p class="drop-label">CSV 파일을 여기에 드래그하거나</p>
+        <label class="btn btn-primary" for="csv-file-input">파일 선택</label>
+        <input type="file" id="csv-file-input" accept=".csv" hidden />
+      </div>
+
+      <!-- 수동 행 입력 폼 -->
+      <div class="card manual-form-card">
+        <h3 class="card-title">행 직접 입력</h3>
+        <div class="manual-form">
+          <div class="form-group">
+            <label>제품</label>
+            <select id="f-product">
+              <option value="VARCO LLM">VARCO LLM</option>
+              <option value="VARCO Art">VARCO Art</option>
+              <option value="VARCO X">VARCO X</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>월</label>
+            <input type="month" id="f-month" />
+          </div>
+          <div class="form-group">
+            <label>호출수</label>
+            <input type="number" id="f-calls" placeholder="0" min="0" />
+          </div>
+          <div class="form-group">
+            <label>성공률 (%)</label>
+            <input type="number" id="f-success" placeholder="99.0" min="0" max="100" step="0.1" />
+          </div>
+          <div class="form-group">
+            <label>비용</label>
+            <input type="number" id="f-cost" placeholder="0" min="0" step="0.01" />
+          </div>
+          <div class="form-group">
+            <label>오류율 (%)</label>
+            <input type="number" id="f-error" placeholder="0.0" min="0" max="100" step="0.1" />
+          </div>
+          <div class="form-actions">
+            <button class="btn btn-primary" id="btn-add-row">행 추가</button>
+            <button class="btn btn-ghost" id="btn-clear-form">초기화</button>
+          </div>
+        </div>
+        <p id="form-error" class="form-error hidden"></p>
+      </div>
+
+      <!-- 미리보기 테이블 -->
+      <div class="card" id="preview-card" style="display:none">
+        <div class="preview-header">
+          <h3 class="card-title">데이터 미리보기 <span id="preview-count" class="badge"></span></h3>
+          <div class="preview-actions">
+            <button class="btn btn-primary" id="btn-confirm-upload">대시보드로 이동 →</button>
+            <button class="btn btn-danger" id="btn-clear-data">전체 삭제</button>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table id="preview-table" class="data-table">
+            <thead>
+              <tr>
+                <th>제품</th><th>월</th><th>호출수</th><th>성공률(%)</th><th>비용</th><th>오류율(%)</th><th></th>
+              </tr>
+            </thead>
+            <tbody id="preview-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== 화면 2: 대시보드 ===================== -->
+    <section id="tab-dashboard" class="tab-section">
+      <!-- KPI 카드 -->
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">총 호출수</span>
+          <span class="kpi-value" id="kpi-calls">—</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">평균 성공률</span>
+          <span class="kpi-value" id="kpi-success">—</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">총 비용</span>
+          <span class="kpi-value" id="kpi-cost">—</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">최고 오류율</span>
+          <span class="kpi-value" id="kpi-error">—</span>
+        </div>
+      </div>
+
+      <!-- 제품 필터 탭 -->
+      <div class="filter-tabs">
+        <button class="filter-btn active" data-filter="all">전체</button>
+        <button class="filter-btn" data-filter="VARCO LLM">VARCO LLM</button>
+        <button class="filter-btn" data-filter="VARCO Art">VARCO Art</button>
+        <button class="filter-btn" data-filter="VARCO X">VARCO X</button>
+      </div>
+
+      <!-- 차트 영역 -->
+      <div class="charts-row">
+        <div class="card chart-card">
+          <h3 class="card-title">월별 호출수</h3>
+          <div class="chart-container">
+            <canvas id="chart-calls"></canvas>
+          </div>
+        </div>
+        <div class="card chart-card">
+          <h3 class="card-title">성공률 추이</h3>
+          <div class="chart-container">
+            <canvas id="chart-success"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="no-data-msg" id="dashboard-empty">
+        <p>데이터가 없습니다. 업로드 화면에서 데이터를 추가해 주세요.</p>
+      </div>
+    </section>
+
+    <!-- ===================== 화면 3: 임계값 설정 + 테이블 ===================== -->
+    <section id="tab-threshold" class="tab-section">
+      <h2 class="section-title">임계값 설정</h2>
+
+      <div class="card threshold-form-card">
+        <div class="threshold-inputs">
+          <div class="form-group">
+            <label>오류율 임계값 (%)</label>
+            <input type="number" id="th-error" placeholder="5" min="0" max="100" step="0.1" />
+          </div>
+          <div class="form-group">
+            <label>비용 임계값</label>
+            <input type="number" id="th-cost" placeholder="10000" min="0" step="0.01" />
+          </div>
+          <button class="btn btn-primary" id="btn-save-threshold">적용</button>
+        </div>
+      </div>
+
+      <div class="card" id="threshold-table-card">
+        <div class="preview-header">
+          <h3 class="card-title">전체 데이터 테이블</h3>
+          <span class="badge badge-danger" id="exceeded-badge" style="display:none"></span>
+        </div>
+        <div class="table-scroll">
+          <table id="threshold-table" class="data-table">
+            <thead>
+              <tr>
+                <th>제품</th><th>월</th><th>호출수</th><th>성공률(%)</th><th>비용</th><th>오류율(%)</th>
+              </tr>
+            </thead>
+            <tbody id="threshold-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="no-data-msg" id="threshold-empty">
+        <p>데이터가 없습니다. 업로드 화면에서 데이터를 추가해 주세요.</p>
+      </div>
+    </section>
+
+  </main>
+
+  <script src="js/app.js"></script>
+</body>
+</html>
